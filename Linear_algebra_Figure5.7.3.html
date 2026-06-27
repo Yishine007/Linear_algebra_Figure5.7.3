@@ -1,0 +1,964 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>图5.7.3 方程组的最小二乘解</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: "Segoe UI", "Microsoft YaHei", Arial, sans-serif;
+        }
+
+        :root {
+            --ink: #172033;
+            --paper: #f7f9fc;
+            --line: #d9e1ec;
+            --navy: #18315d;
+            --teal: #1c9aa2;
+            --red: #d84534;
+            --blue: #2f80c9;
+            --green: #2f9d68;
+            --violet: #8f4fb3;
+            --gold: #d79a21;
+            --muted: #64748b;
+            --shadow: 0 12px 28px rgba(23, 32, 51, 0.14);
+        }
+
+        body {
+            min-height: 100vh;
+            color: var(--ink);
+            background:
+                linear-gradient(135deg, rgba(24, 49, 93, 0.96), rgba(28, 154, 162, 0.84)),
+                repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.08) 0 1px, transparent 1px 38px),
+                repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.08) 0 1px, transparent 1px 38px);
+            display: flex;
+            flex-direction: column;
+            overflow-x: hidden;
+        }
+
+        .header {
+            padding: 20px 24px 18px;
+            text-align: center;
+            color: #fff;
+            background: rgba(10, 25, 47, 0.38);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.2);
+        }
+
+        .header h1 {
+            font-size: clamp(1.7rem, 3vw, 2.45rem);
+            line-height: 1.2;
+            margin-bottom: 10px;
+            font-weight: 760;
+            letter-spacing: 0;
+        }
+
+        .subtitle {
+            max-width: 1100px;
+            margin: 0 auto;
+            color: rgba(255, 255, 255, 0.88);
+            font-size: clamp(0.98rem, 1.6vw, 1.16rem);
+            line-height: 1.65;
+        }
+
+        .layout {
+            width: min(1540px, 100%);
+            margin: 0 auto;
+            padding: 20px;
+            display: grid;
+            grid-template-columns: minmax(280px, 330px) minmax(520px, 1fr) minmax(280px, 330px);
+            gap: 20px;
+            flex: 1;
+        }
+
+        .panel,
+        .stage {
+            background: rgba(255, 255, 255, 0.94);
+            border: 1px solid rgba(255, 255, 255, 0.58);
+            border-radius: 8px;
+            box-shadow: var(--shadow);
+        }
+
+        .panel {
+            padding: 20px;
+            align-self: start;
+        }
+
+        .panel h2 {
+            font-size: 1.16rem;
+            color: var(--navy);
+            margin-bottom: 14px;
+        }
+
+        .step-list {
+            display: grid;
+            gap: 10px;
+        }
+
+        .step-btn,
+        .control-btn {
+            border: 1px solid var(--line);
+            background: #fff;
+            color: var(--ink);
+            border-radius: 8px;
+            cursor: pointer;
+            transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
+        }
+
+        .step-btn {
+            text-align: left;
+            padding: 12px 13px;
+        }
+
+        .step-btn:hover,
+        .control-btn:hover {
+            transform: translateY(-1px);
+            border-color: rgba(28, 154, 162, 0.7);
+            box-shadow: 0 7px 16px rgba(23, 32, 51, 0.12);
+        }
+
+        .step-btn.active {
+            border-color: var(--teal);
+            background: #eefafa;
+            box-shadow: inset 4px 0 0 var(--teal);
+        }
+
+        .step-name {
+            display: block;
+            font-size: 0.98rem;
+            font-weight: 760;
+            margin-bottom: 4px;
+        }
+
+        .step-formula {
+            display: block;
+            color: var(--muted);
+            font-family: "Cambria Math", "Times New Roman", serif;
+            font-size: 0.96rem;
+            line-height: 1.45;
+        }
+
+        .field {
+            margin: 16px 0;
+        }
+
+        .field label {
+            display: flex;
+            justify-content: space-between;
+            gap: 12px;
+            color: #27364c;
+            font-size: 0.98rem;
+            margin-bottom: 8px;
+        }
+
+        .value-pill {
+            min-width: 70px;
+            padding: 2px 8px;
+            border-radius: 999px;
+            background: #eef3f8;
+            color: var(--navy);
+            text-align: center;
+            font-variant-numeric: tabular-nums;
+        }
+
+        input[type="range"] {
+            width: 100%;
+            accent-color: var(--teal);
+        }
+
+        .button-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            margin-top: 16px;
+        }
+
+        .control-btn {
+            min-height: 42px;
+            font-weight: 720;
+        }
+
+        .control-btn.primary {
+            background: linear-gradient(135deg, var(--navy), var(--teal));
+            border-color: transparent;
+            color: #fff;
+        }
+
+        .stage {
+            min-width: 0;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .stage-top {
+            display: flex;
+            justify-content: space-between;
+            gap: 16px;
+            padding: 16px 18px 0;
+            align-items: flex-start;
+        }
+
+        .stage-title h2 {
+            font-size: 1.28rem;
+            color: var(--navy);
+            margin-bottom: 4px;
+        }
+
+        .stage-title p {
+            color: var(--muted);
+            line-height: 1.5;
+            font-size: 0.95rem;
+        }
+
+        .formula-box {
+            min-width: 300px;
+            max-width: 440px;
+            padding: 10px 12px;
+            border-radius: 8px;
+            background: #f4f7fb;
+            border: 1px solid var(--line);
+            font-family: "Cambria Math", "Times New Roman", serif;
+            font-size: 1rem;
+            color: var(--navy);
+            text-align: center;
+            line-height: 1.45;
+        }
+
+        .canvas-wrap {
+            position: relative;
+            height: min(68vh, 650px);
+            min-height: 470px;
+            margin: 12px 18px 18px;
+            border-radius: 8px;
+            overflow: hidden;
+            background: var(--paper);
+            border: 1px solid var(--line);
+        }
+
+        canvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+
+        .hint {
+            position: absolute;
+            left: 14px;
+            bottom: 12px;
+            max-width: calc(100% - 28px);
+            padding: 7px 10px;
+            border-radius: 6px;
+            background: rgba(255, 255, 255, 0.84);
+            color: #344256;
+            border: 1px solid rgba(217, 225, 236, 0.9);
+            font-size: 0.86rem;
+        }
+
+        .readout-box {
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            background: #f8fafc;
+            padding: 13px 14px;
+            margin-bottom: 12px;
+        }
+
+        .readout-box strong {
+            display: block;
+            margin-bottom: 8px;
+            color: var(--navy);
+            font-size: 0.98rem;
+        }
+
+        .readout-box p {
+            color: #37465c;
+            line-height: 1.55;
+            font-size: 0.94rem;
+        }
+
+        .metric-row {
+            display: grid;
+            grid-template-columns: 1fr auto;
+            gap: 10px;
+            align-items: center;
+            padding: 7px 0;
+            border-bottom: 1px solid #edf2f7;
+            color: #344256;
+            font-size: 0.94rem;
+        }
+
+        .metric-row:last-child {
+            border-bottom: 0;
+        }
+
+        .metric-row span:last-child {
+            font-family: "Cambria Math", "Times New Roman", serif;
+            color: var(--navy);
+            font-weight: 720;
+        }
+
+        .legend {
+            display: grid;
+            gap: 8px;
+            margin-top: 10px;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 9px;
+            color: #344256;
+            font-size: 0.94rem;
+        }
+
+        .swatch {
+            width: 18px;
+            height: 18px;
+            border-radius: 4px;
+            border: 1px solid rgba(23, 32, 51, 0.14);
+            flex: 0 0 auto;
+        }
+
+        .footer {
+            padding: 12px 20px;
+            text-align: center;
+            color: rgba(255, 255, 255, 0.9);
+            background: rgba(10, 25, 47, 0.28);
+            font-size: 0.9rem;
+        }
+
+        @media (max-width: 1260px) {
+            .layout {
+                grid-template-columns: 1fr;
+                max-width: 880px;
+            }
+        }
+
+        @media (max-width: 620px) {
+            .header {
+                padding: 17px 14px 16px;
+            }
+
+            .layout {
+                padding: 14px;
+                gap: 14px;
+            }
+
+            .panel {
+                padding: 16px;
+            }
+
+            .stage-top {
+                flex-direction: column;
+                padding: 16px 16px 0;
+            }
+
+            .formula-box {
+                width: 100%;
+                min-width: 0;
+                font-size: 0.93rem;
+            }
+
+            .canvas-wrap {
+                min-height: 420px;
+                height: 430px;
+                margin: 12px 16px 16px;
+            }
+
+            .button-row {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+    <header class="header">
+        <h1>图 5.7.3 方程组的最小二乘解</h1>
+        <p class="subtitle">把正交投影结论用于 Ax=b：在 Col(A) 中找到离 b 最近的 Ax̂，则 x̂ 就是方程组的最小二乘解。</p>
+    </header>
+
+    <main class="layout">
+        <section class="panel" aria-label="方程组最小二乘解步骤">
+            <h2>演示步骤</h2>
+            <div class="step-list" role="tablist" aria-label="图5.7.3步骤">
+                <button class="step-btn active" role="tab" aria-selected="true" data-step="0">
+                    <span class="step-name">1. 方程组 Ax=b</span>
+                    <span class="step-formula">Ax 总在 Col(A) 中</span>
+                </button>
+                <button class="step-btn" role="tab" aria-selected="false" data-step="1">
+                    <span class="step-name">2. b 不在列空间</span>
+                    <span class="step-formula">Ax=b 无精确解</span>
+                </button>
+                <button class="step-btn" role="tab" aria-selected="false" data-step="2">
+                    <span class="step-name">3. 投影到 Col(A)</span>
+                    <span class="step-formula">Ax̂ = proj_{Col(A)} b</span>
+                </button>
+                <button class="step-btn" role="tab" aria-selected="false" data-step="3">
+                    <span class="step-name">4. 残差正交</span>
+                    <span class="step-formula">b-Ax̂ ⟂ Col(A)</span>
+                </button>
+                <button class="step-btn" role="tab" aria-selected="false" data-step="4">
+                    <span class="step-name">5. 得到法方程</span>
+                    <span class="step-formula">Aᵀ(b-Ax̂)=0</span>
+                </button>
+            </div>
+
+            <div class="field">
+                <label for="height">b 偏离列空间 <span class="value-pill" id="heightValue">1.15</span></label>
+                <input id="height" type="range" min="0.45" max="1.85" value="1.15" step="0.05">
+            </div>
+
+            <div class="field">
+                <label for="candidate">候选 Ax 偏移 <span class="value-pill" id="candidateValue">0.70</span></label>
+                <input id="candidate" type="range" min="-1.20" max="1.20" value="0.70" step="0.05">
+            </div>
+
+            <div class="field">
+                <label for="view">观察角度 <span class="value-pill" id="viewValue">-52°</span></label>
+                <input id="view" type="range" min="-65" max="65" value="-52" step="1">
+            </div>
+
+            <div class="button-row">
+                <button class="control-btn primary" id="playBtn">播放</button>
+                <button class="control-btn" id="resetBtn">重置</button>
+            </div>
+        </section>
+
+        <section class="stage" aria-label="方程组最小二乘解图">
+            <div class="stage-top">
+                <div class="stage-title">
+                    <h2 id="stageTitle">所有 Ax 都落在 Col(A) 中</h2>
+                    <p id="stageSubtitle">蓝色平面是矩阵 A 的列空间，列向量 a₁、a₂ 张成它。</p>
+                </div>
+                <div class="formula-box" id="formulaBox">Ax ∈ Col(A)</div>
+            </div>
+            <div class="canvas-wrap">
+                <canvas id="graph" aria-label="方程组最小二乘解动态图"></canvas>
+                <div class="hint">拖动候选 Ax，可比较任意 Ax 与投影 Ax̂ 到 b 的距离</div>
+            </div>
+        </section>
+
+        <aside class="panel" aria-label="当前读数">
+            <h2>当前读数</h2>
+            <div class="readout-box">
+                <strong>几何解释</strong>
+                <p id="geometryReadout">求解 Ax=b，就是希望在列空间中找到一个向量 Ax 正好等于 b。</p>
+            </div>
+            <div class="readout-box">
+                <strong>代数条件</strong>
+                <p id="conditionReadout">当 b 不在 Col(A) 中时，改求使 ||Ax-b|| 最小的 x。</p>
+            </div>
+            <div class="readout-box">
+                <strong>距离读数</strong>
+                <div class="metric-row"><span>最短距离 ||b-Ax̂||</span><span id="bestReadout">1.15</span></div>
+                <div class="metric-row"><span>候选距离 ||b-Ax||</span><span id="candidateReadout">1.32</span></div>
+                <div class="metric-row"><span>最小二乘解</span><span id="xhatReadout">x̂=(0.62,0.48)</span></div>
+            </div>
+            <div class="legend">
+                <div class="legend-item"><span class="swatch" style="background:#2f80c9"></span>列空间 Col(A)</div>
+                <div class="legend-item"><span class="swatch" style="background:#d84534"></span>目标向量 b</div>
+                <div class="legend-item"><span class="swatch" style="background:#2f9d68"></span>最优向量 Ax̂</div>
+                <div class="legend-item"><span class="swatch" style="background:#d79a21"></span>残差 b-Ax̂</div>
+                <div class="legend-item"><span class="swatch" style="background:#8f4fb3"></span>候选向量 Ax</div>
+            </div>
+        </aside>
+    </main>
+
+    <footer class="footer">线性代数动态演示 | 第五章 最小二乘法 | 图 5.7.3</footer>
+
+    <script>
+        const canvas = document.getElementById("graph");
+        const ctx = canvas.getContext("2d");
+        const stepButtons = [...document.querySelectorAll(".step-btn")];
+        const heightInput = document.getElementById("height");
+        const heightValue = document.getElementById("heightValue");
+        const candidateInput = document.getElementById("candidate");
+        const candidateValue = document.getElementById("candidateValue");
+        const viewInput = document.getElementById("view");
+        const viewValue = document.getElementById("viewValue");
+        const playBtn = document.getElementById("playBtn");
+        const resetBtn = document.getElementById("resetBtn");
+        const stageTitle = document.getElementById("stageTitle");
+        const stageSubtitle = document.getElementById("stageSubtitle");
+        const formulaBox = document.getElementById("formulaBox");
+        const geometryReadout = document.getElementById("geometryReadout");
+        const conditionReadout = document.getElementById("conditionReadout");
+        const bestReadout = document.getElementById("bestReadout");
+        const candidateReadout = document.getElementById("candidateReadout");
+
+        const colors = {
+            ink: "#172033",
+            navy: "#18315d",
+            grid: "#d9e1ec",
+            axis: "#344256",
+            plane: "#2f80c9",
+            b: "#d84534",
+            best: "#2f9d68",
+            residual: "#d79a21",
+            candidate: "#8f4fb3",
+            muted: "#64748b"
+        };
+
+        const steps = [
+            {
+                title: "所有 Ax 都落在 Col(A) 中",
+                subtitle: "蓝色平面是矩阵 A 的列空间，列向量 a₁、a₂ 张成它。",
+                formula: "Ax ∈ Col(A)",
+                geometry: "求解 Ax=b，就是希望在列空间中找到一个向量 Ax 正好等于 b。",
+                condition: "若 b∈Col(A)，方程组有精确解。"
+            },
+            {
+                title: "b 不在列空间时 Ax=b 无解",
+                subtitle: "红色向量 b 离开了列空间，因此任何 Ax 都无法与 b 完全重合。",
+                formula: "b ∉ Col(A) ⇒ Ax=b 无解",
+                geometry: "这时不能再寻找精确解，只能寻找最接近 b 的列空间向量。",
+                condition: "改求：min_x ||Ax-b||"
+            },
+            {
+                title: "把 b 正交投影到 Col(A)",
+                subtitle: "绿色向量 Ax̂ 是 b 在列空间上的正交投影。",
+                formula: "Ax̂ = proj_{Col(A)} b",
+                geometry: "在列空间里，Ax̂ 是离 b 最近的向量。",
+                condition: "x̂ 使 ||Ax̂-b|| 达到最小。"
+            },
+            {
+                title: "最短残差垂直于列空间",
+                subtitle: "金色残差 b-Ax̂ 与 A 的每个列向量都正交。",
+                formula: "b-Ax̂ ⟂ Col(A)",
+                geometry: "候选 Ax 若离开投影点，会形成更长的斜边距离 ||b-Ax||。",
+                condition: "对 A 的列向量 aᵢ，有 aᵢ·(b-Ax̂)=0。"
+            },
+            {
+                title: "由正交性得到法方程",
+                subtitle: "把“残差与每个列向量正交”写成矩阵形式，就是法方程。",
+                formula: "Aᵀ(b-Ax̂)=0",
+                geometry: "解法方程 AᵀA x̂=Aᵀb，即可得到最小二乘解。",
+                condition: "AᵀA x̂ = Aᵀb"
+            }
+        ];
+
+        const state = {
+            step: 0,
+            height: 1.15,
+            candidateOffset: 0.7,
+            view: -52,
+            playing: false,
+            tick: 0,
+            scale: 105,
+            center: { x: 0, y: 0 }
+        };
+
+        const col1 = [2.25, 0.24, -0.34];
+        const col2 = [-0.25, 1.86, 0.55];
+        const xhat = [0.62, 0.48];
+        const p = planePoint(xhat[0], xhat[1]);
+        const normal = normalize(cross(col1, col2));
+        const candidateDir = normalize(add(scale(col1, 0.78), scale(col2, -0.45)));
+
+        function add(a, b) {
+            return [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+        }
+
+        function sub(a, b) {
+            return [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+        }
+
+        function scale(a, k) {
+            return [a[0] * k, a[1] * k, a[2] * k];
+        }
+
+        function cross(a, b) {
+            return [
+                a[1] * b[2] - a[2] * b[1],
+                a[2] * b[0] - a[0] * b[2],
+                a[0] * b[1] - a[1] * b[0]
+            ];
+        }
+
+        function length(a) {
+            return Math.hypot(a[0], a[1], a[2]);
+        }
+
+        function normalize(a) {
+            const len = length(a) || 1;
+            return scale(a, 1 / len);
+        }
+
+        function planePoint(s, t) {
+            return add(scale(col1, s), scale(col2, t));
+        }
+
+        function targetB() {
+            return add(p, scale(normal, state.height));
+        }
+
+        function candidateAx() {
+            return add(p, scale(candidateDir, state.candidateOffset));
+        }
+
+        function resizeCanvas() {
+            const rect = canvas.getBoundingClientRect();
+            const dpr = window.devicePixelRatio || 1;
+            canvas.width = Math.max(1, Math.floor(rect.width * dpr));
+            canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            state.center = { x: rect.width * 0.45, y: rect.height * 0.58 };
+            state.scale = Math.min(rect.width * 0.18, rect.height * 0.19);
+            draw();
+        }
+
+        function project(a) {
+            const yaw = state.view * Math.PI / 180;
+            const pitch = 0.98;
+            const x1 = a[0] * Math.cos(yaw) - a[1] * Math.sin(yaw);
+            const y1 = a[0] * Math.sin(yaw) + a[1] * Math.cos(yaw);
+            const z1 = a[2];
+            const y2 = y1 * Math.cos(pitch) - z1 * Math.sin(pitch);
+            return {
+                x: state.center.x + x1 * state.scale,
+                y: state.center.y - y2 * state.scale
+            };
+        }
+
+        function draw() {
+            const rect = canvas.getBoundingClientRect();
+            ctx.clearRect(0, 0, rect.width, rect.height);
+            drawBackground(rect.width, rect.height);
+
+            const b = targetB();
+            const q = candidateAx();
+            const showB = state.step >= 1;
+            const showProjection = state.step >= 2;
+            const showResidual = state.step >= 3;
+            const showEquation = state.step >= 4;
+
+            drawPlane();
+            drawPlaneGrid();
+            drawVector([0, 0, 0], scale(col1, 0.72), colors.plane, "a₁", 2.8);
+            drawVector([0, 0, 0], scale(col2, 0.72), colors.plane, "a₂", 2.8);
+            drawVector([0, 0, 0], q, colors.candidate, "Ax", 3);
+            drawPoint(q, colors.candidate, 5);
+
+            if (showB) {
+                drawVector([0, 0, 0], b, colors.b, "b", 4.2);
+                drawDashedLine(q, b, colors.candidate, 1.8, [7, 7], 0.8);
+                labelAt(scale(add(q, b), 0.5), "b-Ax", colors.candidate, 13);
+            }
+
+            if (showProjection) {
+                drawVector([0, 0, 0], p, colors.best, "Ax̂", 4.2);
+                drawPoint(p, colors.best, 6, "正交投影");
+            }
+
+            if (showResidual) {
+                drawVector(p, b, colors.residual, "b-Ax̂", 4.2);
+                drawDashedLine(p, q, colors.best, 1.5, [5, 5], 0.5);
+                labelAt(scale(add(p, q), 0.5), "Ax-Ax̂", colors.best, 13);
+                drawRightAngleMarker(p, sub(b, p));
+            }
+
+            if (showEquation) {
+                drawFormulaBadge();
+                drawNormalHints(p);
+            }
+
+            labelAt(planePoint(-0.72, 1.15), "Col(A)", colors.plane, 17, "bold");
+            drawPoint([0, 0, 0], colors.ink, 4.8, "O");
+        }
+
+        function drawBackground(width, height) {
+            ctx.save();
+            ctx.fillStyle = "#f7f9fc";
+            ctx.fillRect(0, 0, width, height);
+            ctx.strokeStyle = "rgba(217, 225, 236, 0.72)";
+            ctx.lineWidth = 1;
+            const gap = 34;
+            for (let x = -gap; x < width + gap; x += gap) {
+                ctx.beginPath();
+                ctx.moveTo(x, 0);
+                ctx.lineTo(x + height * 0.28, height);
+                ctx.stroke();
+            }
+            for (let y = 0; y < height + gap; y += gap) {
+                ctx.beginPath();
+                ctx.moveTo(0, y);
+                ctx.lineTo(width, y - width * 0.13);
+                ctx.stroke();
+            }
+            ctx.restore();
+        }
+
+        function drawPlane() {
+            const corners = [
+                planePoint(-0.75, -0.58),
+                planePoint(1.42, -0.58),
+                planePoint(1.42, 1.18),
+                planePoint(-0.75, 1.18)
+            ].map(project);
+            ctx.save();
+            ctx.beginPath();
+            ctx.moveTo(corners[0].x, corners[0].y);
+            corners.slice(1).forEach(pt => ctx.lineTo(pt.x, pt.y));
+            ctx.closePath();
+            ctx.fillStyle = "rgba(47, 128, 201, 0.16)";
+            ctx.fill();
+            ctx.strokeStyle = "rgba(47, 128, 201, 0.75)";
+            ctx.lineWidth = 2;
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        function drawPlaneGrid() {
+            ctx.save();
+            ctx.strokeStyle = "rgba(47, 128, 201, 0.25)";
+            ctx.lineWidth = 1;
+            for (let s = -0.5; s <= 1.3; s += 0.25) {
+                drawLine(planePoint(s, -0.52), planePoint(s, 1.12));
+            }
+            for (let t = -0.45; t <= 1.05; t += 0.25) {
+                drawLine(planePoint(-0.68, t), planePoint(1.35, t));
+            }
+            ctx.restore();
+        }
+
+        function drawFormulaBadge() {
+            const rect = canvas.getBoundingClientRect();
+            const text = "Aᵀ(b - Ax̂) = 0";
+            ctx.save();
+            ctx.font = "700 16px 'Cambria Math', 'Times New Roman', serif";
+            const w = Math.min(rect.width - 36, ctx.measureText(text).width + 28);
+            const x = rect.width - w - 18;
+            const y = 18;
+            roundRect(x, y, w, 42, 8);
+            ctx.fillStyle = "rgba(255, 255, 255, 0.92)";
+            ctx.fill();
+            ctx.strokeStyle = "rgba(217, 225, 236, 0.95)";
+            ctx.stroke();
+            ctx.fillStyle = colors.navy;
+            ctx.fillText(text, x + 14, y + 27);
+            ctx.restore();
+        }
+
+        function drawNormalHints(base) {
+            ctx.save();
+            ctx.globalAlpha = 0.72;
+            drawDashedLine(base, add(base, scale(col1, 0.25)), colors.axis, 1.2, [5, 5], 0.65);
+            drawDashedLine(base, add(base, scale(col2, 0.25)), colors.axis, 1.2, [5, 5], 0.65);
+            labelAt(add(base, scale(col1, 0.28)), "列向量 a₁", colors.axis, 12);
+            labelAt(add(base, scale(col2, 0.28)), "列向量 a₂", colors.axis, 12);
+            ctx.restore();
+        }
+
+        function drawRightAngleMarker(base, vertical) {
+            const e1 = normalize(candidateDir);
+            const e2 = normalize(vertical);
+            const p1 = add(base, scale(e1, 0.18));
+            const p2 = add(p1, scale(e2, 0.18));
+            const p3 = add(base, scale(e2, 0.18));
+            const pts = [p1, p2, p3].map(project);
+            ctx.save();
+            ctx.strokeStyle = colors.residual;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(pts[0].x, pts[0].y);
+            ctx.lineTo(pts[1].x, pts[1].y);
+            ctx.lineTo(pts[2].x, pts[2].y);
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        function drawVector(from, to, color, label, width = 3) {
+            const p0 = project(from);
+            const p1 = project(to);
+            const angle = Math.atan2(p1.y - p0.y, p1.x - p0.x);
+            const head = 12;
+            ctx.save();
+            ctx.strokeStyle = color;
+            ctx.fillStyle = color;
+            ctx.lineWidth = width;
+            ctx.lineCap = "round";
+            ctx.beginPath();
+            ctx.moveTo(p0.x, p0.y);
+            ctx.lineTo(p1.x, p1.y);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(p1.x, p1.y);
+            ctx.lineTo(p1.x - head * Math.cos(angle - Math.PI / 7), p1.y - head * Math.sin(angle - Math.PI / 7));
+            ctx.lineTo(p1.x - head * Math.cos(angle + Math.PI / 7), p1.y - head * Math.sin(angle + Math.PI / 7));
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+            if (label) {
+                const direction = normalize(sub(to, from));
+                labelAt(add(to, scale(direction, 0.13)), label, color, label === "b" ? 22 : 15, label === "b" ? "bold" : "normal");
+            }
+        }
+
+        function drawDashedLine(from, to, color, width = 1.5, dash = [6, 6], alpha = 1) {
+            const p0 = project(from);
+            const p1 = project(to);
+            ctx.save();
+            ctx.strokeStyle = color;
+            ctx.globalAlpha = alpha;
+            ctx.lineWidth = width;
+            ctx.setLineDash(dash);
+            ctx.lineCap = "round";
+            ctx.beginPath();
+            ctx.moveTo(p0.x, p0.y);
+            ctx.lineTo(p1.x, p1.y);
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        function drawLine(from, to) {
+            const p0 = project(from);
+            const p1 = project(to);
+            ctx.beginPath();
+            ctx.moveTo(p0.x, p0.y);
+            ctx.lineTo(p1.x, p1.y);
+            ctx.stroke();
+        }
+
+        function drawPoint(point, color, radius, label) {
+            const p0 = project(point);
+            ctx.save();
+            ctx.fillStyle = color;
+            ctx.strokeStyle = "#fff";
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(p0.x, p0.y, radius, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            ctx.restore();
+            if (label) labelAt(point, label, color, 13);
+        }
+
+        function labelAt(point, text, color, size = 13, weight = "normal") {
+            const p0 = project(point);
+            ctx.save();
+            ctx.font = `${weight} ${size}px 'Cambria Math', 'Microsoft YaHei', serif`;
+            const metrics = ctx.measureText(text);
+            const paddingX = 6;
+            const paddingY = 4;
+            const boxW = metrics.width + paddingX * 2;
+            const boxH = size + paddingY * 2;
+            const rect = canvas.getBoundingClientRect();
+            let x = p0.x + 8;
+            let y = p0.y - boxH - 3;
+            x = Math.max(8, Math.min(x, rect.width - boxW - 8));
+            y = Math.max(8, Math.min(y, rect.height - boxH - 8));
+            roundRect(x, y, boxW, boxH, 6);
+            ctx.fillStyle = "rgba(255, 255, 255, 0.8)";
+            ctx.fill();
+            ctx.fillStyle = color;
+            ctx.fillText(text, x + paddingX, y + size + 1);
+            ctx.restore();
+        }
+
+        function roundRect(x, y, w, h, r) {
+            ctx.beginPath();
+            ctx.moveTo(x + r, y);
+            ctx.lineTo(x + w - r, y);
+            ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+            ctx.lineTo(x + w, y + h - r);
+            ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+            ctx.lineTo(x + r, y + h);
+            ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+            ctx.lineTo(x, y + r);
+            ctx.quadraticCurveTo(x, y, x + r, y);
+            ctx.closePath();
+        }
+
+        function updateReadouts() {
+            const b = targetB();
+            const q = candidateAx();
+            const best = length(sub(b, p));
+            const candidate = length(sub(b, q));
+            heightValue.textContent = state.height.toFixed(2);
+            candidateValue.textContent = state.candidateOffset.toFixed(2);
+            viewValue.textContent = `${state.view}°`;
+            bestReadout.textContent = best.toFixed(2);
+            candidateReadout.textContent = candidate.toFixed(2);
+        }
+
+        function updateUI() {
+            stepButtons.forEach((button, index) => {
+                const active = index === state.step;
+                button.classList.toggle("active", active);
+                button.setAttribute("aria-selected", String(active));
+            });
+            const data = steps[state.step];
+            stageTitle.textContent = data.title;
+            stageSubtitle.textContent = data.subtitle;
+            formulaBox.innerHTML = data.formula;
+            geometryReadout.textContent = data.geometry;
+            conditionReadout.innerHTML = data.condition;
+            updateReadouts();
+            draw();
+        }
+
+        function setStep(step) {
+            state.step = (step + steps.length) % steps.length;
+            updateUI();
+        }
+
+        function animate() {
+            state.tick += 1;
+            if (state.playing && state.tick % 90 === 0) {
+                setStep(state.step + 1);
+            } else {
+                draw();
+            }
+            requestAnimationFrame(animate);
+        }
+
+        stepButtons.forEach(button => {
+            button.addEventListener("click", () => {
+                state.playing = false;
+                playBtn.textContent = "播放";
+                setStep(Number(button.dataset.step));
+            });
+        });
+
+        heightInput.addEventListener("input", () => {
+            state.height = Number(heightInput.value);
+            updateUI();
+        });
+
+        candidateInput.addEventListener("input", () => {
+            state.candidateOffset = Number(candidateInput.value);
+            updateUI();
+        });
+
+        viewInput.addEventListener("input", () => {
+            state.view = Number(viewInput.value);
+            updateUI();
+        });
+
+        playBtn.addEventListener("click", () => {
+            state.playing = !state.playing;
+            playBtn.textContent = state.playing ? "暂停" : "播放";
+        });
+
+        resetBtn.addEventListener("click", () => {
+            state.playing = false;
+            state.step = 0;
+            state.height = 1.15;
+            state.candidateOffset = 0.7;
+            state.view = -52;
+            heightInput.value = state.height;
+            candidateInput.value = state.candidateOffset;
+            viewInput.value = state.view;
+            playBtn.textContent = "播放";
+            updateUI();
+        });
+
+        window.addEventListener("resize", resizeCanvas);
+        resizeCanvas();
+        updateUI();
+        animate();
+    </script>
+</body>
+</html>
